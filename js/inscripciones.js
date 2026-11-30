@@ -1,4 +1,4 @@
-import { tokenRegistro, tokenActual } from './dispositivo.js';
+import { tokenRegistro, tokenActual, invitacionRecibo } from './dispositivo.js';
 import { setSafeImage } from './utils.js';
 // ============================================================================
 // MÓDULO DE INSCRIPCIÓN FAMILIAR CON FORMULARIOS DINÁMICOS Y HABEAS DATA
@@ -324,7 +324,7 @@ async function handleInscripcionSubmit(state, onRegistrationSuccess) {
     return;
   }
 
-  if (requiereAcudiente && (!whatsapp || whatsapp.replace(/\D/g, '').length < 7)) {
+  if (requiereAcudiente && (!whatsapp || !/^[+\d ()-]{7,40}$/.test(whatsapp) || whatsapp.replace(/\D/g, '').length < 7 || whatsapp.replace(/\D/g, '').length > 15)) {
     showFormError('Por favor ingresa un número de WhatsApp válido.');
     return;
   }
@@ -373,7 +373,7 @@ async function handleInscripcionSubmit(state, onRegistrationSuccess) {
       p_dispositivo: tokenRegistro(),
       p_salida_id: salida.id,
       p_acudiente_nombre: acudienteNombre || 'Sin acudiente',
-      p_whatsapp: whatsapp || 'Sin teléfono',
+      p_whatsapp: whatsapp || '',
       p_correo: correo || '',
       p_participantes: participantesValidos,
       p_acompanantes: [],
@@ -398,6 +398,7 @@ async function handleInscripcionSubmit(state, onRegistrationSuccess) {
 }
 
 function renderPaymentStep(state, salida, registro) {
+  void invitacionRecibo(registro.id);
   const formWrap = document.getElementById('inscripcion-form-wrapper');
   const pagoWrap = document.getElementById('inscripcion-pago-wrapper');
   if (formWrap) formWrap.classList.add('hidden');
