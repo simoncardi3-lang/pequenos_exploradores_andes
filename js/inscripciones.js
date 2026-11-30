@@ -1,3 +1,5 @@
+import { tokenRegistro, tokenActual } from './dispositivo.js';
+import { setSafeImage } from './utils.js';
 // ============================================================================
 // MÓDULO DE INSCRIPCIÓN FAMILIAR CON FORMULARIOS DINÁMICOS Y HABEAS DATA
 // ============================================================================
@@ -23,7 +25,7 @@ export function initInscripcionModule(state, onRegistrationSuccess) {
     btnAddPart.addEventListener('click', () => {
       const salida = state.salidas.find((s) => s.id === state.selectedSalidaId);
       const camposSalida = salida?.campos_personalizados || [];
-      const extraObj = {};
+      const extraObj = Object.create(null);
       camposSalida.forEach(c => { extraObj[c.label] = ''; });
 
       participantesDraft.push({ nombre: '', edad: '', extra: extraObj });
@@ -46,7 +48,7 @@ export function resetInscripcionFlow(state, preselectedSalidaId = null) {
   
   const salida = state.salidas.find((s) => s.id === state.selectedSalidaId);
   const camposSalida = salida?.campos_personalizados || [];
-  const extraObj = {};
+  const extraObj = Object.create(null);
   camposSalida.forEach(c => { extraObj[c.label] = ''; });
 
   participantesDraft = [{ nombre: '', edad: '', extra: extraObj }];
@@ -150,7 +152,7 @@ export function syncInscripcionView(state) {
   participantesDraft.forEach(p => {
     if (!p.extra) p.extra = {};
     camposSalida.forEach(c => {
-      if (p.extra[c.label] === undefined) p.extra[c.label] = '';
+      if (!Object.hasOwn(p.extra, c.label)) Object.defineProperty(p.extra, c.label, {value: '', writable: true, enumerable: true, configurable: true});
     });
   });
 
@@ -267,7 +269,7 @@ function renderParticipantesRows(salida) {
     inp.addEventListener('input', (e) => {
       const pIdx = Number(e.target.dataset.idx);
       const label = e.target.dataset.label;
-      participantesDraft[pIdx].extra[label] = e.target.value;
+      Object.defineProperty(participantesDraft[pIdx].extra, label, {value: e.target.value, writable: true, enumerable: true, configurable: true});
     });
   });
 
@@ -320,15 +322,15 @@ async function handleInscripcionSubmit(state, onRegistrationSuccess) {
   const incluirEdad = salida.incluir_edad !== false;
   const participantesValidos = participantesDraft.map((p) => ({
     nombre: p.nombre.trim(),
-    edad: incluirEdad ? Number(p.edad) : 0,
+    edad: incluirEdad ? (p.edad === "" ? null : Number(p.edad)) : null,
     extra: p.extra || {}
   }));
 
   if (
     participantesValidos.length === 0 ||
-    participantesValidos.some((p) => !p.nombre || (incluirEdad && (Number.isNaN(p.edad) || p.edad < 0)))
+    participantesValidos.some((p) => !p.nombre || p.nombre.length > 200 || (incluirEdad && (!Number.isInteger(p.edad) || p.edad < 0 || p.edad > 18)))
   ) {
-    showFormError('Completa el nombre y la edad de todos los participantes.');
+    showFormError('Completa los campos obligatorios de todos los participantes.');
     return;
   }
 
@@ -336,6 +338,7 @@ async function handleInscripcionSubmit(state, onRegistrationSuccess) {
   for (let i = 0; i < participantesValidos.length; i++) {
     const p = participantesValidos[i];
     for (const c of camposSalida) {
+      if (c.visible !== false && c.label === "Edad" && p.extra[c.label] && !/^(0|[1-9]|1[0-8])$/.test(p.extra[c.label].trim())) { showFormError("Edad inválida (0 a 18 años)."); return; }
       if (c.visible !== false && c.required && !p.extra[c.label]?.trim()) {
         showFormError(`El campo "${c.label}" es obligatorio para el participante #${i + 1} (${p.nombre || 'Sin nombre'}).`);
         return;
@@ -351,7 +354,8 @@ async function handleInscripcionSubmit(state, onRegistrationSuccess) {
   try {
     const esSinCosto = salida.es_gratuita || Number(salida.precio_familia) === 0;
 
-    const { data, error } = await supabase.rpc('registrar_inscripcion_familiar', {
+    const { data, error } = await supabase.rpc('registrar_inscripcion_familiar_v2', {
+      p_dispositivo: tokenRegistro(),
       p_salida_id: salida.id,
       p_acudiente_nombre: acudienteNombre || 'Sin acudiente',
       p_whatsapp: whatsapp || 'Sin teléfono',
@@ -391,10 +395,10 @@ function renderPaymentStep(state, salida, registro) {
   
   if (esSinCosto) {
     if (titleEl) titleEl.textContent = '¡Inscripción Confirmada!';
-    if (subtitleEl) subtitleEl.textContent = 'Guarda tu código único. Tu cupo ha quedado confirmado exitosamente.';
+    if (subtitleEl) subtitleEl.textContent = 'Tu cupo ha quedado confirmado.';
   } else {
     if (titleEl) titleEl.textContent = '¡Preinscripción Registrada!';
-    if (subtitleEl) subtitleEl.textContent = 'Guarda tu código único. Tu cupo quedará confirmado cuando el administrador verifique el pago por Nequi o Bre-B.';
+    if (subtitleEl) subtitleEl.textContent = 'Tu cupo está reservado durante 3 días. Adjunta el comprobante en Mis inscripciones.';
   }
 
   const incluirEdad = salida.incluir_edad !== false;
@@ -409,7 +413,7 @@ function renderPaymentStep(state, salida, registro) {
 
   const resCodigo = document.getElementById('res-codigo');
   const resActividad = document.getElementById('res-actividad');
-  if (resCodigo) resCodigo.textContent = registro.codigo;
+  if (resCodigo) resCodigo.textContent = "";
   if (resActividad) resActividad.textContent = salida.nombre;
 
   const acudienteRowReceipt = document.getElementById('res-acudiente-row-receipt');
@@ -448,18 +452,6 @@ function renderPaymentStep(state, salida, registro) {
     if (brebBox) brebBox.classList.toggle('hidden', medio !== 'Bre-B');
     if (btnNequi) { btnNequi.classList.toggle('btn-primary', medio === 'Nequi'); btnNequi.classList.toggle('btn-outline', medio !== 'Nequi'); btnNequi.setAttribute('aria-pressed', String(medio === 'Nequi')); }
     if (btnBreb) { btnBreb.classList.toggle('btn-primary', medio === 'Bre-B'); btnBreb.classList.toggle('btn-outline', medio !== 'Bre-B'); btnBreb.setAttribute('aria-pressed', String(medio === 'Bre-B')); }
-    const btnWa = document.getElementById('btn-whatsapp-confirmar');
-    if (btnWa) {
-      const phone = (state.config?.whatsapp_admin || '').replace(/\D/g, '');
-      const message = [
-        `Hola, envío comprobante de inscripción a ${state.config?.nombre_comunidad || 'Talleres CREA'}:`,
-        `Código: ${registro.codigo}`,
-        `Actividad: ${salida.nombre}`,
-        `Total: ${formatCOP(registro.total_pagar)} COP`,
-        `Medio utilizado: ${medio}. Adjunto comprobante para verificación.`
-      ].join('\n');
-      btnWa.href = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
-    }
   };
   if (btnNequi) btnNequi.onclick = () => actualizarMetodo('Nequi');
   if (btnBreb) btnBreb.onclick = () => actualizarMetodo('Bre-B');
@@ -483,41 +475,13 @@ function renderPaymentStep(state, salida, registro) {
     const qrImg = document.getElementById('nequi-qr-img');
     const qrPlaceholder = document.getElementById('nequi-qr-placeholder');
     if (state.config?.qr_nequi_url) {
-      if (qrImg) { qrImg.src = state.config.qr_nequi_url; qrImg.classList.remove('hidden'); }
+      if (qrImg) { setSafeImage(qrImg, state.config.qr_nequi_url); }
       if (qrPlaceholder) qrPlaceholder.classList.add('hidden');
     } else {
       if (qrImg) qrImg.classList.add('hidden');
       if (qrPlaceholder) qrPlaceholder.classList.remove('hidden');
     }
 
-    const adminPhone = (state.config?.whatsapp_admin || '').replace(/\D/g, '');
-    const mensajeLines = [
-      `Hola *${state.config?.nombre_comunidad || 'Pequeños Exploradores'}*, envío confirmación de inscripción:`,
-      `• *Código:* ${registro.codigo}`,
-      `• *Actividad:* ${salida.nombre}`,
-      salida.requiere_acudiente !== false && registro.acudiente_nombre !== 'Sin acudiente' ? `• *Adulto responsable:* ${registro.acudiente_nombre}` : null,
-      `• *Participantes (${registro.participantes.length}):* ${nombresParticipantes}`,
-      `• *Valor total:* ${formatCOP(registro.total_pagar)} COP`,
-      `Realicé el pago por Nequi y adjunto el comprobante para su verificación.`
-    ]
-      .filter(Boolean)
-      .join('\n');
-
-    const waUrl = adminPhone
-      ? `https://wa.me/${adminPhone}?text=${encodeURIComponent(mensajeLines)}`
-      : `https://wa.me/?text=${encodeURIComponent(mensajeLines)}`;
-
-    const btnWa = document.getElementById('btn-whatsapp-confirmar');
-    if (btnWa) {
-      btnWa.href = waUrl;
-      btnWa.textContent = 'CONFIRMAR PAGO POR WHATSAPP';
-
-      btnWa.onclick = async () => {
-        if (supabase) {
-          await supabase.rpc('reportar_pago_seguro', { p_id: registro.id });
-        }
-      };
-    }
     actualizarMetodo('Nequi');
   }
 }
