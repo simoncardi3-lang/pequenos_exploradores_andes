@@ -14,6 +14,7 @@ import {
 
 let adminInscripciones = [];
 let modalCustomFields = [];
+let adultFields = [];
 
 const STATUS_NAMES = {
   pendiente_pago: 'Pendiente de pago',
@@ -104,6 +105,11 @@ export function initAdminModule(state, refreshAllData, notifyBanner) {
     });
   }
 
+  document.getElementById('adult-field-add')?.addEventListener('click', () => {
+    const input = document.getElementById('adult-field-name'); const label = input.value.trim();
+    if (!label || adultFields.some(f => f.label.toLowerCase() === label.toLowerCase())) return;
+    adultFields.push({label, visible:true, required:false, incluir_al_copiar:false}); input.value=''; renderAdultFields();
+  });
   const formModalSalida = document.getElementById('form-modal-salida');
   if (formModalSalida) {
     formModalSalida.addEventListener('submit', async (e) => {
@@ -289,7 +295,7 @@ function renderAdminSalidasAndLists(state, refreshAllData, notifyBanner) {
             const acudienteTexto = `${insc.acudiente_nombre} (Responsable)`;
             filasParticipantes.push({
               vistaCorta: acudienteTexto,
-              lineaCompleta: acudienteTexto
+              lineaCompleta: [acudienteTexto, ...(salida.campos_acudiente || []).filter(f=>f.visible !== false && f.incluir_al_copiar !== false && Object.hasOwn(insc.campos_extra || {},f.label)).map(f=>`${f.label}: ${insc.campos_extra[f.label]}`)].join(", ")
             });
           }
         }
@@ -449,6 +455,7 @@ function renderAdminInscripcionesTable(state, refreshAllData, notifyBanner) {
             ${insc.acudiente_nombre && insc.acudiente_nombre !== 'Sin acudiente' ? `<strong>${escapeHTML(insc.acudiente_nombre)}</strong><br/>` : ''}
             ${insc.whatsapp ? `<span>WA: ${escapeHTML(insc.whatsapp)}</span>` : ''}
             ${insc.correo ? `<br/><small>${escapeHTML(insc.correo)}</small>` : ''}
+            ${Object.entries(insc.campos_extra || {}).map(([k,v])=>`<br/><small>${escapeHTML(k)}: ${escapeHTML(v)}</small>`).join('')}
           </td>
           <td>${partHtml || '<span style="color:var(--text-muted);">Sin participantes</span>'}</td>
           <td><strong>${formatCOP(insc.total_pagar)}</strong></td>
@@ -563,6 +570,8 @@ function openSalidaModal(salida = null) {
   const chkAcudLista = document.getElementById('sal-incluir-acudientes-lista');
   if (chkAcudLista) chkAcudLista.checked = Boolean(salida?.incluir_acudientes_lista);
 
+  adultFields = Array.isArray(salida?.campos_acudiente) ? JSON.parse(JSON.stringify(salida.campos_acudiente)) : [];
+  renderAdultFields();
   modalCustomFields = Array.isArray(salida?.campos_personalizados)
     ? JSON.parse(JSON.stringify(salida.campos_personalizados))
     : [];
@@ -625,6 +634,48 @@ function renderModalCustomFields() {
   });
 }
 
+function renderAdultFields() {
+  const container = document.getElementById('adult-field-list');
+  if (!container) return;
+
+  if (adultFields.length === 0) {
+    container.innerHTML = `<p class="form-hint">No hay campos personalizados.</p>`;
+    return;
+  }
+
+  container.innerHTML = adultFields
+    .map(
+      (f, idx) => `
+      <div class="custom-field-item" style="flex-wrap:wrap; gap:8px;">
+        <strong>${escapeHTML(f.label)}</strong>
+        <div class="custom-field-controls" style="flex-wrap:wrap; gap:12px;">
+          <label class="checkbox-label"><input type="checkbox" class="cf-vis" data-idx="${idx}" ${f.visible !== false ? 'checked' : ''} /> Mostrar</label>
+          <label class="checkbox-label"><input type="checkbox" class="cf-req" data-idx="${idx}" ${f.required ? 'checked' : ''} /> Obligatorio</label>
+          <label class="checkbox-label"><input type="checkbox" class="cf-copy" data-idx="${idx}" ${f.incluir_al_copiar !== false ? 'checked' : ''} /> Copiar</label>
+          <button type="button" class="btn btn-danger-ghost btn-sm cf-del" data-idx="${idx}">Quitar</button>
+        </div>
+      </div>
+    `
+    )
+    .join('');
+
+  container.querySelectorAll('.cf-vis').forEach((chk) => {
+    chk.addEventListener('change', (e) => { adultFields[Number(e.target.dataset.idx)].visible = e.target.checked; });
+  });
+  container.querySelectorAll('.cf-req').forEach((chk) => {
+    chk.addEventListener('change', (e) => { adultFields[Number(e.target.dataset.idx)].required = e.target.checked; });
+  });
+  container.querySelectorAll('.cf-copy').forEach((chk) => {
+    chk.addEventListener('change', (e) => { adultFields[Number(e.target.dataset.idx)].incluir_al_copiar = e.target.checked; });
+  });
+  container.querySelectorAll('.cf-del').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      adultFields.splice(Number(btn.dataset.idx), 1);
+      renderAdultFields();
+    });
+  });
+}
+
 async function saveSalidaFromModal(refreshAllData, notifyBanner) {
   const id = document.getElementById('sal-id')?.value || '';
   const esSinCosto = document.getElementById('sal-gratuita')?.checked || false;
@@ -635,6 +686,7 @@ async function saveSalidaFromModal(refreshAllData, notifyBanner) {
     return;
   }
 
+  if (adultFields.some(f=>f.visible !== false) && !document.getElementById('sal-requiere-acudiente')?.checked) { notifyBanner('Activa la información del acudiente para solicitar sus campos.', 'error'); return; }
   const payload = {
     nombre: document.getElementById('sal-nombre')?.value.trim() || '',
     descripcion: document.getElementById('sal-descripcion')?.value.trim() || '',
@@ -653,6 +705,7 @@ async function saveSalidaFromModal(refreshAllData, notifyBanner) {
     incluir_acudientes_lista: document.getElementById('sal-incluir-acudientes-lista')?.checked ?? false,
     incluir_edad: false,
     campos_personalizados: modalCustomFields,
+    campos_acudiente: adultFields,
     campos_acompanantes: []
   };
 
