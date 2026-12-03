@@ -27,7 +27,15 @@ function renderHistory(state) {
     const summary = document.createElement('summary');
     const name = document.createElement('strong'); name.textContent = salida.nombre;
     const date = document.createElement('span'); date.textContent = formatDateES(salida.fecha);
-    summary.append(name,date); details.append(summary);
+    summary.append(name,date);
+    const description = String(salida.descripcion ?? '').trim();
+    if (description) {
+      const descriptionText = document.createElement('span');
+      descriptionText.className = 'history-description';
+      descriptionText.textContent = description;
+      summary.append(descriptionText);
+    }
+    details.append(summary);
     details.addEventListener('toggle', () => {
       if (!details.open) { details.querySelector('.history-names')?.remove(); return; }
       if (!state.adminUser || details.querySelector('.history-names')) return;
