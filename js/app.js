@@ -1,4 +1,4 @@
-import { isArchivedSalida, familyPhase } from './utils.js';
+import { isArchivedSalida, salidaFinalizada, ocultarInscripcionRealizada } from './utils.js';
 import { refreshArchiveViews } from './admin.js';
 import { historial, olvidar, mostrarMisInscripciones } from './dispositivo.js';
 // ============================================================================
@@ -49,8 +49,10 @@ async function bootstrap() {
         'error',
         false
       );
-      document.getElementById('salidas-loading').classList.add('hidden');
-      document.getElementById('salidas-empty').classList.remove('hidden');
+      const loadingEl = document.getElementById('salidas-loading');
+      const emptyEl = document.getElementById('salidas-empty');
+      if (loadingEl) loadingEl.classList.add('hidden');
+      if (emptyEl) emptyEl.classList.remove('hidden');
       renderBrandSlots();
       navigateToCurrentHash();
       return;
@@ -118,7 +120,6 @@ async function refreshAllData() {
 
     syncInscripcionView(appState);
     archiveSignature = getArchiveSignature();
-    familySignature = getFamilySignature();
     if (appState.adminUser) {
       await loadAdminData(appState, refreshAllData, showGlobalBanner);
     }
@@ -165,15 +166,12 @@ function showGlobalBanner(message, type = 'info', autoHide = true) {
 }
 
 let archiveSignature = '';
-let familySignature = '';
-function getFamilySignature(){return JSON.stringify((appState.misInscripciones||[]).map(i=>[i.id,familyPhase(appState.salidas.find(s=>s.id===i.salida_id),i)]));}
-function getArchiveSignature() { return JSON.stringify(appState.salidas.filter(s=>isArchivedSalida(s)).map(s=>s.id)); }
+function getArchiveSignature() { return JSON.stringify([appState.salidas.map(s=>[s.id,isArchivedSalida(s),salidaFinalizada(s)]), (appState.misInscripciones||[]).map(i=>[i.id,ocultarInscripcionRealizada(i,appState.salidas.find(s=>s.id===i.salida_id))])]); }
 function checkArchiveClock() {
- const familyNext=getFamilySignature();
- if(familyNext!==familySignature){familySignature=familyNext;mostrarMisInscripciones(appState,refreshAllData);}
  const next = getArchiveSignature();
  if(next===archiveSignature) return;
  archiveSignature=next;
+ if (!document.querySelector('#pe-mis-lista input[type=file]')?.files?.length) mostrarMisInscripciones(appState,refreshAllData);
  renderPublicSalidas(appState, id=>{resetInscripcionFlow(appState,id); window.location.hash='#inscripcion';});
  // Avoid resetting an unrelated form in progress.
  if(appState.salidas.some(s=>s.id===appState.selectedSalidaId && isArchivedSalida(s))) syncInscripcionView(appState);
