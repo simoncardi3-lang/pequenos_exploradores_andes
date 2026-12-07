@@ -1,4 +1,4 @@
-import { isArchivedSalida } from './utils.js';
+import { isArchivedSalida, isPendingPayment, visibleAdminRegistration } from './utils.js';
 import { setSafeImage } from './utils.js';
 // ============================================================================
 // PANEL ADMINISTRATIVO — TALLERES CREA (UNIANDES)
@@ -433,22 +433,20 @@ function populateSalidaFilter(state) {
   select.innerHTML =
     `<option value="">Todos los talleres</option>` +
     state.salidas
-      .map((s) => `<option value="${escapeHTML(s.id)}">${escapeHTML(s.nombre)}</option>`)
+      .filter(s => !isPastSalida(s) || adminInscripciones.some(i => i.salida_id===s.id && isPendingPayment(i)))
+      .map((s) => `<option value="${escapeHTML(s.id)}">${escapeHTML(s.nombre)}${isPastSalida(s) ? " (pagos pendientes)" : ""}</option>`)
       .join('');
-  select.value = current;
+  select.value = [...select.options].some(o=>o.value===current) ? current : "";
 }
 
-function renderAdminInscripcionesTable(state, refreshAllData, notifyBanner) {
-  const tbody = document.getElementById('admin-inscripciones-tbody');
-  if (!tbody) return;
-
+function filteredAdminRegistrations(state) {
   const search = document.getElementById('filter-inscripcion-search')?.value.trim().toLowerCase() || '';
   const salidaId = document.getElementById('filter-inscripcion-salida')?.value || '';
   const estado = document.getElementById('filter-inscripcion-estado')?.value || '';
 
-  const filtered = adminInscripciones.filter((insc) => {
+  return adminInscripciones.filter((insc) => {
     if (salidaId && insc.salida_id !== salidaId) return false;
-    if (!salidaId && !estado && !search && insc.estado === "confirmada" && state.salidas.some(s=>s.id===insc.salida_id && isPastSalida(s))) return false;
+    if (!visibleAdminRegistration(state.salidas.find(s=>s.id===insc.salida_id), insc)) return false;
     if (estado ? insc.estado !== estado : !['pendiente_pago','pago_por_verificar','confirmada'].includes(insc.estado)) return false;
     if (search) {
       const blob = [
@@ -464,6 +462,12 @@ function renderAdminInscripcionesTable(state, refreshAllData, notifyBanner) {
     return true;
   });
 
+}
+
+function renderAdminInscripcionesTable(state, refreshAllData, notifyBanner) {
+  const tbody = document.getElementById("admin-inscripciones-tbody");
+  if (!tbody) return;
+  const filtered = filteredAdminRegistrations(state);
   if (filtered.length === 0) {
     tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:24px;color:var(--text-muted);">No hay inscripciones que coincidan.</td></tr>`;
     return;
@@ -860,7 +864,7 @@ async function uploadNequiQRFile(file, refreshAllData, notifyBanner) {
 
 function exportInscripcionesCSV(state) {
   const headers = ['Codigo', 'Taller', 'Estado', 'Responsable', 'WhatsApp', 'Correo', 'Participantes', 'Valor'];
-  const rows = adminInscripciones.map((i) => {
+  const rows = filteredAdminRegistrations(state).map((i) => {
     const sal = state.salidas.find((s) => s.id === i.salida_id);
     const parts = (i.participantes || []).map((p) => `${p.nombre}${p.edad == null ? "" : ` (${p.edad} años)`}`).join(' | ');
     return [i.codigo, sal?.nombre || '', STATUS_NAMES[i.estado] || i.estado, i.acudiente_nombre, i.whatsapp, i.correo, parts, i.total_pagar];
@@ -870,6 +874,7 @@ function exportInscripcionesCSV(state) {
 
 export function refreshArchiveViews(state, refreshAllData, notifyBanner) {
  if (!state.adminUser) return;
+ populateSalidaFilter(state);
  renderAdminKPIs(state);
  renderAdminSalidasAndLists(state, refreshAllData, notifyBanner);
  renderAdminInscripcionesTable(state, refreshAllData, notifyBanner);
