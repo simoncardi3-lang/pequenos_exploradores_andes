@@ -62,7 +62,7 @@ export function subscribeRealtime(onUpdate) {
     .channel('public-db-changes')
     .on(
       'postgres_changes',
-      { event: '*', schema: 'public' },
+      { event: '*', schema: 'public', table: 'salidas' },
       () => {
         onUpdate();
       }
