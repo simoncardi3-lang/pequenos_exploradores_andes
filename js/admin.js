@@ -14,6 +14,11 @@ import {
 } from './utils.js';
 
 let adminInscripciones = [];
+
+function acudientesAdicionales(i){return Array.isArray(i?.acudientes_adicionales)?i.acudientes_adicionales:[];}
+function textoAcudientesAdicionales(i){return acudientesAdicionales(i).map(a=>[a.nombre,a.whatsapp,a.correo,...Object.entries(a.extra||{}).map(([k,v])=>`${k}: ${v}`)].filter(Boolean).join(' · ')).join(' | ');}
+function htmlAcudientesAdicionales(i){return acudientesAdicionales(i).map(a=>`<div class="pe-guardian-card"><strong>${escapeHTML(a.nombre||'')}</strong><div>WA: ${escapeHTML(a.whatsapp||'')}</div>${a.correo?`<small>${escapeHTML(a.correo)}</small>`:''}${Object.keys(a.extra||{}).length?`<details class="pe-ins-details"><summary>Datos adicionales</summary>${Object.entries(a.extra).map(([k,v])=>`<div><small>${escapeHTML(k)}: ${escapeHTML(v)}</small></div>`).join('')}</details>`:''}</div>`).join('');}
+
 let restoringSalida = false;
 let editingArchived = false;
 let historyActions = null;
@@ -365,6 +370,10 @@ function renderAdminSalidasAndLists(state, refreshAllData, notifyBanner) {
               lineaCompleta: [acudienteTexto, ...(salida.campos_acudiente || []).filter(f=>f.visible !== false && f.incluir_al_copiar !== false && Object.hasOwn(insc.campos_extra || {},f.label)).map(f=>`${f.label}: ${insc.campos_extra[f.label]}`)].join(", ")
             });
           }
+          for(const adulto of acudientesAdicionales(insc)){
+            const texto=`${adulto.nombre} (Acudiente)`;
+            filasParticipantes.push({vistaCorta:texto,lineaCompleta:[texto,...(salida.campos_acudiente||[]).filter(f=>f.visible!==false&&f.incluir_al_copiar!==false&&Object.hasOwn(adulto.extra||{},f.label)).map(f=>`${f.label}: ${adulto.extra[f.label]}`)].join(', ')});
+          }
         }
       });
 
@@ -466,6 +475,7 @@ function filteredInscripciones(state) {
       const blob = [
         insc.codigo,
         insc.acudiente_nombre,
+        textoAcudientesAdicionales(insc),
         insc.whatsapp,
         ...(insc.participantes || []).map((p) => p.nombre)
       ]
@@ -519,6 +529,7 @@ function renderAdminInscripcionesTable(state, refreshAllData, notifyBanner) {
             ${insc.whatsapp ? `<span>WA: ${escapeHTML(insc.whatsapp)}</span>` : ''}
             ${insc.correo ? `<br/><small>${escapeHTML(insc.correo)}</small>` : ''}
             ${Object.keys(insc.campos_extra || {}).length ? `<details class="pe-ins-details"><summary>Datos adicionales</summary>${Object.entries(insc.campos_extra || {}).map(([k,v])=>`<div><small>${escapeHTML(k)}: ${escapeHTML(v)}</small></div>`).join('')}</details>` : ""}
+            ${htmlAcudientesAdicionales(insc)}
           </td>
           <td>${partHtml || '<span style="color:var(--text-muted);">Sin participantes</span>'}</td>
           <td><strong>${formatCOP(insc.total_pagar)}</strong></td>
@@ -889,11 +900,11 @@ async function uploadNequiQRFile(file, refreshAllData, notifyBanner) {
 }
 
 function exportInscripcionesCSV(state) {
-  const headers = ['Codigo', 'Taller', 'Estado', 'Responsable', 'WhatsApp', 'Correo', 'Participantes', 'Valor'];
+  const headers = ['Codigo', 'Taller', 'Estado', 'Responsable', 'WhatsApp', 'Correo', 'Acudientes adicionales', 'Participantes', 'Valor'];
   const rows = filteredInscripciones(state).map((i) => {
     const sal = state.salidas.find((s) => s.id === i.salida_id);
     const parts = (i.participantes || []).map((p) => `${p.nombre}${p.edad == null ? "" : ` (${p.edad} años)`}`).join(' | ');
-    return [i.codigo, sal?.nombre || '', STATUS_NAMES[i.estado] || i.estado, i.acudiente_nombre, i.whatsapp, i.correo, parts, i.total_pagar];
+    return [i.codigo, sal?.nombre || '', STATUS_NAMES[i.estado] || i.estado, i.acudiente_nombre, i.whatsapp, i.correo, textoAcudientesAdicionales(i), parts, i.total_pagar];
   });
   downloadCSV(`talleres-crea-inscripciones-${new Date().toISOString().slice(0, 10)}.csv`, [headers, ...rows]);
 }
