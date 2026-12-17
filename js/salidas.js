@@ -1,9 +1,9 @@
-import { isArchivedSalida } from './utils.js';
+import { isArchivedSalida } from './utils.js?v=3.2';
 // ============================================================================
 // RENDERIZADO DEL CATÁLOGO PÚBLICO DE TALLERES (ANDES)
 // ============================================================================
 
-import { escapeHTML, formatCOP, formatDateES } from './utils.js';
+import { escapeHTML, formatCOP, formatDateES } from './utils.js?v=3.2';
 
 const ESTADO_LABELS = {
   abierta: 'Inscripciones abiertas',

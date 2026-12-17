@@ -14,3 +14,5 @@ export function isSupabaseConfigured() {
     !SUPABASE_ANON_KEY.includes('tu-clave')
   );
 }
+// URL pública del Worker, configurar antes de publicar. No poner secretos aquí.
+export const PE32_WORKER_URL = 'https://pe-andes-security.simoncardi3.workers.dev';
